@@ -320,7 +320,9 @@ def delete_queue_entries_for_job_sync(
     )
 
 def spec_path_for_job_id(job_id: UUID):
-    return f"specs/{job_id}"
+    prefix = Settings().aws_s3_bucket_prefix
+    return f"{prefix}specs/{job_id}"
 
 def result_path_for_job_id(job_id: UUID):
-    return f"results/{job_id}"
+    prefix = Settings().aws_s3_bucket_prefix
+    return f"{prefix}results/{job_id}"

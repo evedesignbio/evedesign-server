@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     aws_access_key_id: str | None = None
     aws_secret_access_key: str | None = None
 
+    # prefix to add to result and spec keys; if not empty, must end with /
+    aws_s3_bucket_prefix: str = ""
+
     # plugin entrypoint for custom job dispatcher behaviour (import string module:Class)
     job_dispatcher: str | None = None
 
