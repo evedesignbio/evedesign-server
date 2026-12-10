@@ -518,7 +518,7 @@ class GibbsSamplerArgsSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_spec(self) -> Self:
-        if self.weights is not None and len(self.scorers) != len(self.scorers):
+        if self.weights is not None and len(self.weights) != len(self.scorers):
             raise ValueError("Length of scorers and weights must agree")
 
         return self
