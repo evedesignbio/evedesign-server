@@ -14,6 +14,10 @@ class JobSubmissionPayload(BaseModel):
     spec: InputSpec
 
 
+class JobUpdatePayload(BaseModel):
+    public: bool
+
+
 class JobSubmissionResponse(BaseModel):
     job_id: UUID
 
