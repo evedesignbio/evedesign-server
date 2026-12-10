@@ -9,13 +9,13 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import IntegrityError
 from evedesign_server.api.api_schemas import JobSubmissionPayload, JobSubmissionResponse, JobResultResponse, \
-    JobListResponse, JobSummary, BalanceResponse
+    JobListResponse, JobSummary, BalanceResponse, JobUpdatePayload
 from evedesign_server.api.auth import CurrentUserDep
 from evedesign_server.api.db_session import DBSessionDep, lifespan
 from evedesign_server.api.dispatch import JobDispatcher, get_dispatcher
 from evedesign_server.db.controller import (
     create_job, get_job_by_id, get_server_user_by_id, list_jobs_for_user, spec_path_for_job_id,
-    result_path_for_job_id, balance_for_user
+    result_path_for_job_id, balance_for_user, set_job_public
 )
 from evedesign_server.config import Settings
 
@@ -25,7 +25,7 @@ web_app = FastAPI(lifespan=lifespan)
 web_app.add_middleware(
     CORSMiddleware,  # noqa
     allow_origins=[s.frontend_url],
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Authorization"],
 )
 
@@ -169,13 +169,19 @@ async def submit_job(
             status_code=500, detail="Error processing submission request"
         )
 
+def is_hidden_result_list_user(user_id: UUID) -> bool:
+    return (
+        s.hidden_result_list_user_ids is not None and
+        str(user_id) in s.hidden_result_list_user_ids
+    )
+
 @web_app.get("/job")
 async def list_jobs(
     current_user: CurrentUserDep,
     session: DBSessionDep,
 ) -> JobListResponse:
-    # return empty job list for public account etc. if specified - UUIDs must be specified as lowercase strings
-    if s.hidden_result_list_user_ids is not None and str(current_user.id) in s.hidden_result_list_user_ids:
+    # return empty job list for public account etc. if specified
+    if is_hidden_result_list_user(current_user.id):
         jobs = []
     else:
         jobs = await list_jobs_for_user(
@@ -187,6 +193,33 @@ async def list_jobs(
             JobSummary.model_validate(job) for job in jobs
         ]
     )
+
+@web_app.patch("/job/{job_id}")
+async def update_job(
+    job_id: UUID,
+    job_update: JobUpdatePayload,
+    current_user: CurrentUserDep,
+    session: DBSessionDep,
+) -> JobSummary:
+    # public/shared accounts must not be able to change visibility of jobs,
+    # as anyone using the account could expose or hide jobs of others
+    if is_hidden_result_list_user(current_user.id):
+        raise HTTPException(
+            status_code=403, detail="Changing job visibility not allowed for this account"
+        )
+
+    job = await set_job_public(
+        job_id, public=job_update.public, current_user_id=current_user.id, session=session
+    )
+    if job is None:
+        raise HTTPException(
+            status_code=404, detail="Invalid job or missing permissions"
+        )
+
+    await session.commit()
+    logger.info(f"Job {job_id} visibility set to public={job.public} by {current_user.id}")
+
+    return JobSummary.model_validate(job)
 
 @web_app.get("/job/{job_id}")
 async def get_job_results(

@@ -80,6 +80,26 @@ async def get_job_by_id(
 
     return job
 
+async def set_job_public(
+    job_id: UUID,
+    public: bool,
+    current_user_id: UUID,
+    session: AsyncSession,
+) -> ComputeJob | None:
+    job = (
+        await session.scalar(
+            select(ComputeJob).where(
+                (ComputeJob.id == job_id) & (ComputeJob.created_by_id == current_user_id)
+            )
+        )
+    )
+
+    if job is None:
+        return None
+
+    job.public = public
+    return job
+
 async def list_jobs_for_user(
     current_user_id: UUID,
     session: AsyncSession,
